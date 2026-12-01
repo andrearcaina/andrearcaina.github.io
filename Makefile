@@ -24,7 +24,7 @@ typecheck-web:
 	npm --prefix web run typecheck
 
 run-playwright:
-	go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 install chromium
+	go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 install chromium
 
 build-go:
 	mkdir -p bin

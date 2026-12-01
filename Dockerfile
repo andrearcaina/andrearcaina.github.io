@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/site ./cmd/server
 RUN mkdir -p /out/playwright-driver \
     && PLAYWRIGHT_DRIVER_PATH=/out/playwright-driver \
-       go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6201.1 --version
+       go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 --version
 
 FROM debian:bookworm-slim AS production
 
