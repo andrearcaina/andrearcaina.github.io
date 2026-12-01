@@ -64,16 +64,36 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 	path := filepath.Join(h.config.StaticDir, filepath.Clean("/"+r.URL.Path))
+	if isRSCRequest(r) && !strings.HasSuffix(path, ".txt") && !strings.Contains(filepath.Base(r.URL.Path), ".") {
+		path = filepath.Join(path, "index.txt")
+	}
+
 	info, err := os.Stat(path)
 	if err == nil && !info.IsDir() {
-		http.ServeFile(w, r, path)
+		serveStaticFile(w, r, path)
 		return
+	}
+
+	if isRSCRequest(r) && !strings.HasSuffix(path, ".txt") {
+		path = filepath.Join(filepath.Dir(path), filepath.Base(path)+".txt")
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			serveStaticFile(w, r, path)
+			return
+		}
+	}
+
+	if err == nil && info.IsDir() {
+		indexPath := filepath.Join(path, "index.html")
+		if _, err := os.Stat(indexPath); err == nil {
+			serveStaticFile(w, r, indexPath)
+			return
+		}
 	}
 
 	if !strings.Contains(filepath.Base(r.URL.Path), ".") {
 		indexPath := filepath.Join(path, "index.html")
 		if _, err := os.Stat(indexPath); err == nil {
-			http.ServeFile(w, r, indexPath)
+			serveStaticFile(w, r, indexPath)
 			return
 		}
 	}
@@ -85,12 +105,26 @@ func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
 			notFoundPath = blogNotFoundPath
 		}
 	}
-	if _, err := os.Stat(notFoundPath); err == nil {
+	if content, err := os.ReadFile(notFoundPath); err == nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
-		http.ServeFile(w, r, notFoundPath)
+		_, _ = w.Write(content)
 		return
 	}
+
 	http.NotFound(w, r)
+}
+
+func isRSCRequest(r *http.Request) bool {
+	return r.Header.Get("RSC") == "1" || r.Header.Get("Next-Router-Prefetch") == "1"
+}
+
+func serveStaticFile(w http.ResponseWriter, r *http.Request, path string) {
+	if strings.HasSuffix(path, ".txt") {
+		w.Header().Set("Content-Type", "text/x-component; charset=utf-8")
+		w.Header().Set("Vary", "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Url")
+	}
+	http.ServeFile(w, r, path)
 }
 
 func headers(next http.Handler) http.Handler {

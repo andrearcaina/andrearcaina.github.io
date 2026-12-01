@@ -39,6 +39,15 @@ func TestStaticServesFileAndFallback(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "index.html"), []byte("home"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(directory, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "projects", "index.html"), []byte("projects html"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "projects", "index.txt"), []byte("projects rsc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(directory, "404.html"), []byte("missing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +72,17 @@ func TestStaticServesFileAndFallback(t *testing.T) {
 		if recording.Code != want.code || recording.Body.String() != want.body {
 			t.Errorf("static(%q) = %d %q, want %d %q", path, recording.Code, recording.Body.String(), want.code, want.body)
 		}
+	}
+
+	recording := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/projects/", nil)
+	request.Header.Set("RSC", "1")
+	handler.static(recording, request)
+	if recording.Code != http.StatusOK || recording.Body.String() != "projects rsc" {
+		t.Fatalf("RSC static route = %d %q, want %d %q", recording.Code, recording.Body.String(), http.StatusOK, "projects rsc")
+	}
+	if got := recording.Header().Get("Content-Type"); got != "text/x-component; charset=utf-8" {
+		t.Fatalf("RSC content type = %q", got)
 	}
 }
 

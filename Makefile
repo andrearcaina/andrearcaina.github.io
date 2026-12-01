@@ -1,4 +1,4 @@
-.PHONY: build build-go install-web build-web typecheck-web playwright clean-web run dev dev-mock fmt tidy test vet lint check clean
+.PHONY: build build-go install-web outdated-web update-web upgrade-web build-web typecheck-web playwright clean-web run dev dev-mock fmt tidy test vet lint check clean
 
 default: run
 
@@ -6,6 +6,16 @@ build: build-go build-web
 
 install-web:
 	npm --prefix web ci
+
+outdated-web:
+	npx --yes npm-check-updates --packageFile web/package.json
+
+update-web:
+	npm --prefix web update
+
+upgrade-web:
+	npx --yes npm-check-updates --packageFile web/package.json -u
+	npm --prefix web install
 
 build-web: clean-web
 	npm --prefix web run build

@@ -1,0 +1,79 @@
+---
+title: "open source... and how it actually clicked"
+summary: "going from avoiding open source to getting hooked on contributing"
+publishedAt: "2026-12-01"
+lastUpdatedAt: "2026-12-01"
+---
+
+Another blog post, and this time it's about **open source software**.
+
+It's kind of wild how one day you're doing nothing with it, and then suddenly you're deep into it.
+
+## Before August
+
+Before August, I was always just working on my own side projects, doing random things like making
+CLIs, databases, random apps, whatnot. I knew OSS existed, of course, but I never contributed to
+it because, honestly, I was too scared (and lazy).
+
+Then at some point, something switched. In August, I ran into what I thought was a bug in
+**gRPC-Go**, opened an issue, and... it turned out to just be an environment issue on my end. At
+that point, I wasn't even hooked. I didn't even realize anything was wrong on my machine, my issue
+got closed, and I still wasn't a contributor. I went right back to normal, feeling a little
+defeated and basically thinking: *"welp, I suck at this lol."*
+
+## The Light Switch
+
+Somewhere around September to October, I saw a post talking about an **LFX Mentorship**. This was
+somehow the first time I'd heard of it, despite already knowing what the Linux Foundation and the
+Cloud Native Computing Foundation (CNCF) were. Honestly, this was probably what got me hooked in
+the first place. It felt like a light switch. Something in my head just went *"why don't we try
+again?"*
+
+So I started digging for issues. I found [**CLOTributor**](https://clotributor.dev), started
+researching `good first issue`s with no linked PRs, and eventually found two open-source
+projects (one of which I even used myself).
+
+- **Flux CD** was the first one. It was an umbrella issue with a straightforward fix: run
+  `go fix` across several of their codebases and include it in their CI. Simple, sure, but it was
+  a real stepping stone and showed that I could navigate and contribute within their ecosystem.
+- Then came **Kepler**, a Prometheus metrics exporter that helps Kubernetes teams understand their
+  workloads' power and energy usage by reading hardware energy data and attributing it to
+  containers and pods. Even though I didn't use it myself (one day I should add it to my
+  [**homelab**](/blog/homelab)), the community made me feel right at home. I worked on several
+  different issues there, from Helm chart bugs to E2E tests to updating documentation. That
+  project made me feel genuinely welcomed, and that felt amazing.
+
+## Where Things Are Now
+
+To this day, I'm continuing to contribute across a bunch of codebases, including **OpenTelemetry**
+(`otel-arrow`, `opentelemetry-operator`), **Flyte** (Flyte SDK), **OpenFeature**, and **gRPC-Go**
+(full circle).
+
+Open source gave me another *oomph* in computer science. It made me more passionate and opened up
+another direction I can genuinely see myself going toward. Honestly, I enjoy it even more than
+building side projects from scratch, because you actually have to understand how an existing
+codebase works first and figure out what the issue is really asking, which feels a lot closer to
+how software engineering works in general.
+
+An added benefit of getting into OSS is that there are so many events and programs built around
+helping you jump in, like **MLH Global Hack Week: Open Source Week**, alongside mentorships like
+**LFX Mentorship**.
+
+This is a bit of a shorter blog post, but if you made it this far, thanks for reading!
+
+## Contributions So Far
+
+- **Flux CD:** Merged 4 PRs adding modernization fixes to CI across 4 controller repositories
+  ([issue #6120](https://github.com/fluxcd/flux2/issues/6120)).
+- **Kepler:** Merged 4 PRs fixing Helm chart gaps (network policy, metrics level, timeout), e2e
+  tests, and docs
+  ([PR list](https://github.com/sustainable-computing-io/kepler/pulls?q=is%3Apr+author%3Aandrearcaina)).
+- **OpenTelemetry:** Merged a config validation bug fix; added Kubernetes image-volume support
+  ([PR #4702](https://github.com/open-telemetry/otel-arrow/pull/4702),
+  [PR #5978](https://github.com/open-telemetry/opentelemetry-operator/pull/5978)).
+- **Flyte:** Opened a PR to add Windows to SDK CI validation, fixing 124 test failures and
+  catching regressions ([PR #1787](https://github.com/flyteorg/flyte-sdk/pull/1787)).
+- **OpenFeature:** Implemented safeguards to stop oversized configs from crashing feature-flag
+  software ([PR #2138](https://github.com/open-feature/flagd/pull/2138)).
+- **gRPC-Go:** Opened a PR to document server handler context API for a long-standing issue
+  ([PR #9536](https://github.com/grpc/grpc-go/pull/9536)).
