@@ -21,7 +21,7 @@ jobs:
 
         steps:
             - name: Check out tested commit
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   ref: ${{ github.event.workflow_run.head_sha }}
                   fetch-depth: 2
@@ -45,7 +45,7 @@ jobs:
 
         steps:
             - name: Check out homelab repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
               with:
                   repository: andrearcaina/homelab
                   ref: main
@@ -60,7 +60,7 @@ jobs:
                       homelab/clusters/homelab/apps/site/helmrelease.yaml
 
             - name: Create homelab pull request
-              uses: peter-evans/create-pull-request@v7
+              uses: peter-evans/create-pull-request@v8
               with:
                   token: ${{ secrets.HOMELAB_REPO_TOKEN }}
                   path: homelab
