@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22-alpine AS web-build
+FROM node:25-alpine AS web-build
 
 WORKDIR /src
 COPY web/package*.json ./web/
@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY web ./web
 RUN npm --prefix web run build
 
-FROM golang:1.27.3-bookworm AS build
+FROM golang:1.27.4-bookworm AS build
 
 WORKDIR /src
 COPY go.mod go.sum ./
