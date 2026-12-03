@@ -1,9 +1,12 @@
 .PHONY: build build-go install-web outdated-web update-web upgrade-web \
 	build-web typecheck-web playwright clean-web run dev dev-mock \
 	fmt tidy test vet lint check security-check precommit \
-	gitleaks govulncheck gosec trivy-fs trivy-config clean
+	gitleaks govulncheck gosec trivy-fs trivy-config \
+	docker-build docker-test docker-integration-test clean
 
 default: run
+
+IMAGE ?= andrearcaina-site:test
 
 build: build-go build-web
 
@@ -65,7 +68,7 @@ check: fix fmt vet lint test typecheck-web view-coverage
 
 security-check: gitleaks govulncheck gosec trivy-fs trivy-config
 
-precommit: check security-check
+precommit: check security-check docker-integration-test
 
 gitleaks:
 	gitleaks git --config .gitleaks.toml --redact --exit-code 1
@@ -81,6 +84,23 @@ trivy-fs:
 
 trivy-config:
 	trivy config --severity HIGH,CRITICAL --exit-code 1 .
+
+docker-build:
+	docker build -t $(IMAGE) .
+
+docker-test: docker-build
+	docker run --rm --init \
+		--name andrearcaina-site-test \
+		--read-only \
+		--tmpfs /tmp:rw,exec,nosuid,size=1g \
+		--tmpfs /home/site/.cache:rw,exec,nosuid,size=512m \
+		--env-file .env \
+		-p 8080:8080 \
+		$(IMAGE)
+
+docker-integration-test: docker-build
+	set -a; . ./.env; set +a; SITE_IMAGE=$(IMAGE) \
+		go test -tags=integration ./internal/integration -run TestDockerHevyScrape -v -timeout=6m
 
 clean-web:
 	rm -rf web/out web/.next

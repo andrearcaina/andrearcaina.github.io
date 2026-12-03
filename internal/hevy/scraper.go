@@ -145,6 +145,11 @@ func (s *scraper) scrape(ctx context.Context, now time.Time) (WorkoutSummary, er
 	defer func() { _ = pw.Stop() }()
 	launchOptions := playwright.BrowserTypeLaunchOptions{
 		Headless: &s.headless,
+		Env: map[string]string{
+			"XDG_CONFIG_HOME":                  "/tmp/chromium/config",
+			"XDG_CACHE_HOME":                   "/tmp/chromium/cache",
+			"CHROME_CRASHPAD_HANDLER_DATABASE": "/tmp/chromium/crashpad",
+		},
 		Args: []string{
 			"--disable-crash-reporter",
 			"--crash-dumps-dir=/tmp",
