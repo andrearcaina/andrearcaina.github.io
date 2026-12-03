@@ -75,7 +75,7 @@ jobs:
             - name: Install Trivy
               run: |
                   curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-                    | sh -s -- -b "$HOME/.local/bin"
+                    | sh -s -- -b "$HOME/.local/bin" v0.77.0
                   echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
             - name: Run security checks
