@@ -1,6 +1,6 @@
 .PHONY: build build-go install-web outdated-web update-web upgrade-web \
 	build-web typecheck-web playwright clean-web run dev dev-mock \
-	fmt tidy test vet lint check security-check \
+	fmt tidy test vet lint check security-check precommit \
 	gitleaks govulncheck gosec trivy-fs trivy-config clean
 
 default: run
@@ -64,6 +64,8 @@ view-coverage:
 check: fix fmt vet lint test typecheck-web view-coverage
 
 security-check: gitleaks govulncheck gosec trivy-fs trivy-config
+
+precommit: check security-check
 
 gitleaks:
 	gitleaks git --config .gitleaks.toml --redact --exit-code 1

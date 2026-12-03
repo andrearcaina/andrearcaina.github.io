@@ -143,7 +143,13 @@ func (s *scraper) scrape(ctx context.Context, now time.Time) (WorkoutSummary, er
 	}
 
 	defer func() { _ = pw.Stop() }()
-	launchOptions := playwright.BrowserTypeLaunchOptions{Headless: &s.headless}
+	launchOptions := playwright.BrowserTypeLaunchOptions{
+		Headless: &s.headless,
+		Args: []string{
+			"--disable-crash-reporter",
+			"--crash-dumps-dir=/tmp",
+		},
+	}
 	if s.chromiumPath != "" {
 		launchOptions.ExecutablePath = &s.chromiumPath
 	}
