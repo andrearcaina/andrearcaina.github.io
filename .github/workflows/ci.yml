@@ -46,3 +46,37 @@ jobs:
 
             - name: Clean up
               run: make clean
+
+    security:
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: read
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+
+            - name: Set up Go
+              uses: actions/setup-go@v7
+              with:
+                  go-version-file: go.mod
+                  cache: true
+
+            - name: Install govulncheck
+              run: |
+                  go install golang.org/x/vuln/cmd/govulncheck@latest
+                  go install github.com/securego/gosec/v2/cmd/gosec@latest
+                  go install github.com/zricethezav/gitleaks/v8@latest
+                  echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+            - name: Install Trivy
+              run: |
+                  curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+                    | sh -s -- -b "$HOME/.local/bin"
+                  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+            - name: Run security checks
+              run: make security-check

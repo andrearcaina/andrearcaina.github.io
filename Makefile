@@ -1,4 +1,7 @@
-.PHONY: build build-go install-web outdated-web update-web upgrade-web build-web typecheck-web playwright clean-web run dev dev-mock fmt tidy test vet lint check clean
+.PHONY: build build-go install-web outdated-web update-web upgrade-web \
+	build-web typecheck-web playwright clean-web run dev dev-mock \
+	fmt tidy test vet lint check security-check \
+	gitleaks govulncheck gosec trivy-fs trivy-config clean
 
 default: run
 
@@ -59,6 +62,23 @@ view-coverage:
 	go tool cover -html=coverage/coverage.out -o=coverage/coverage.html
 
 check: fix fmt vet lint test typecheck-web view-coverage
+
+security-check: gitleaks govulncheck gosec trivy-fs trivy-config
+
+gitleaks:
+	gitleaks git --config .gitleaks.toml --redact --exit-code 1
+
+govulncheck:
+	govulncheck ./...
+
+gosec:
+	gosec ./...
+
+trivy-fs:
+	trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+
+trivy-config:
+	trivy config --severity HIGH,CRITICAL --exit-code 1 .
 
 clean-web:
 	rm -rf web/out web/.next

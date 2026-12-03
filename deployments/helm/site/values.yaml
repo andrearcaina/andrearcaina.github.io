@@ -1,4 +1,11 @@
 # VM 2 is the production worker in this cluster.
+image:
+    repository: ghcr.io/andrearcaina/andrearcaina.github.io
+    tag: latest
+    pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
 nodeSelector:
     kubernetes.io/hostname: homelab-vm2
 
@@ -11,6 +18,7 @@ env:
     allowedOrigins: https://andrearcaina.ca,https://www.andrearcaina.ca,https://andrearcaina.vercel.app,http://localhost:3000,http://localhost:8080
     hevyUsername: andre331
     hevyHeadless: true
+    spotifyRedirectURI: ""
 
 resources:
     requests:

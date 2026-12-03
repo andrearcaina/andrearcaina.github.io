@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -63,53 +64,64 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) static(w http.ResponseWriter, r *http.Request) {
-	path := filepath.Join(h.config.StaticDir, filepath.Clean("/"+r.URL.Path))
+	staticRoot, err := os.OpenRoot(h.config.StaticDir)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = staticRoot.Close() }()
+
+	path := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), "/")
 	if isRSCRequest(r) && !strings.HasSuffix(path, ".txt") && !strings.Contains(filepath.Base(r.URL.Path), ".") {
 		path = filepath.Join(path, "index.txt")
 	}
 
-	info, err := os.Stat(path)
+	info, err := staticRoot.Stat(path)
 	if err == nil && !info.IsDir() {
-		serveStaticFile(w, r, path)
+		serveStaticFile(w, r, staticRoot, path)
 		return
 	}
 
 	if isRSCRequest(r) && !strings.HasSuffix(path, ".txt") {
 		path = filepath.Join(filepath.Dir(path), filepath.Base(path)+".txt")
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			serveStaticFile(w, r, path)
+		if info, err := staticRoot.Stat(path); err == nil && !info.IsDir() {
+			serveStaticFile(w, r, staticRoot, path)
 			return
 		}
 	}
 
 	if err == nil && info.IsDir() {
 		indexPath := filepath.Join(path, "index.html")
-		if _, err := os.Stat(indexPath); err == nil {
-			serveStaticFile(w, r, indexPath)
+		if _, err := staticRoot.Stat(indexPath); err == nil {
+			serveStaticFile(w, r, staticRoot, indexPath)
 			return
 		}
 	}
 
 	if !strings.Contains(filepath.Base(r.URL.Path), ".") {
 		indexPath := filepath.Join(path, "index.html")
-		if _, err := os.Stat(indexPath); err == nil {
-			serveStaticFile(w, r, indexPath)
+		if _, err := staticRoot.Stat(indexPath); err == nil {
+			serveStaticFile(w, r, staticRoot, indexPath)
 			return
 		}
 	}
 
-	notFoundPath := filepath.Join(h.config.StaticDir, "404.html")
+	notFoundPath := "404.html"
 	if strings.HasPrefix(r.URL.Path, "/blog/") {
-		blogNotFoundPath := filepath.Join(h.config.StaticDir, "blog", "not-found", "index.html")
-		if _, err := os.Stat(blogNotFoundPath); err == nil {
+		const blogNotFoundPath = "blog/not-found/index.html"
+		if _, err := staticRoot.Stat(blogNotFoundPath); err == nil {
 			notFoundPath = blogNotFoundPath
 		}
 	}
-	if content, err := os.ReadFile(notFoundPath); err == nil {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write(content)
-		return
+	if file, err := staticRoot.Open(notFoundPath); err == nil {
+		content, readErr := io.ReadAll(file)
+		_ = file.Close()
+		if readErr == nil {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write(content)
+			return
+		}
 	}
 
 	http.NotFound(w, r)
@@ -119,12 +131,25 @@ func isRSCRequest(r *http.Request) bool {
 	return r.Header.Get("RSC") == "1" || r.Header.Get("Next-Router-Prefetch") == "1"
 }
 
-func serveStaticFile(w http.ResponseWriter, r *http.Request, path string) {
+func serveStaticFile(w http.ResponseWriter, r *http.Request, staticRoot *os.Root, path string) {
 	if strings.HasSuffix(path, ".txt") {
 		w.Header().Set("Content-Type", "text/x-component; charset=utf-8")
 		w.Header().Set("Vary", "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Url")
 	}
-	http.ServeFile(w, r, path)
+
+	file, err := staticRoot.Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeContent(w, r, path, info.ModTime(), file)
 }
 
 func headers(next http.Handler) http.Handler {

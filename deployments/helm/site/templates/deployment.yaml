@@ -21,6 +21,7 @@ spec:
                 runAsNonRoot: true
                 runAsUser: 10001
                 runAsGroup: 10001
+                fsGroup: 10001
                 seccompProfile:
                     type: RuntimeDefault
             imagePullSecrets:
@@ -29,6 +30,12 @@ spec:
                 {{- toYaml .Values.nodeSelector | nindent 16 }}
             containers:
                 - name: site
+                  securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                          drop:
+                              - ALL
                   image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
                   imagePullPolicy: {{ .Values.image.pullPolicy }}
                   ports:
@@ -111,5 +118,15 @@ spec:
                           port: http
                       timeoutSeconds: 3
                       periodSeconds: 20
+                  volumeMounts:
+                      - name: tmp
+                        mountPath: /tmp
+                      - name: home-cache
+                        mountPath: /home/site/.cache
                   resources:
                       {{- toYaml .Values.resources | nindent 20 }}
+            volumes:
+                - name: tmp
+                  emptyDir: {}
+                - name: home-cache
+                  emptyDir: {}
