@@ -2,6 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -10,14 +16,21 @@ const API_BASE_URL =
     ? "http://api.localhost:8080"
     : "https://api.andrearcaina.ca");
 
-type WorkoutSummary = {
-  month: string;
-  year: number;
-  monthNumber: number;
+type WorkoutWeek = {
+  startDate: string;
   workouts: number;
   durationSeconds: number;
   volumeLbs: number;
-  workoutDays: number[];
+};
+
+type WorkoutSummary = {
+  month: string;
+  year: number;
+  workouts: number;
+  durationSeconds: number;
+  volumeLbs: number;
+  weeklyActivity?: WorkoutWeek[];
+  isMock?: boolean;
   recentWorkout?: {
     date: string;
     title: string;
@@ -29,6 +42,16 @@ type WorkoutSummary = {
   };
 };
 
+const weekLabel = new Intl.DateTimeFormat("en-US", {
+  month: "numeric",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+const volumeLabel = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
+});
+
 function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -36,23 +59,33 @@ function formatDuration(seconds: number) {
 }
 
 export function HevySummary() {
-  const [summary, setSummary] = useState<WorkoutSummary | null>(null);
+  const [summary, setSummary] = useState<WorkoutSummary | null>();
+  const weeks = summary?.weeklyActivity ?? [];
+  const recent = summary?.recentWorkout;
+  const maxDuration = Math.max(1, ...weeks.map((week) => week.durationSeconds));
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/v1/hevy/summary`)
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/v1/hevy/summary`, { signal: controller.signal })
       .then((response) =>
         response.ok ? response.json() : Promise.reject(response.status),
       )
       .then(setSummary)
-      .catch(() => setSummary(null));
+      .catch(() => {
+        if (!controller.signal.aborted) setSummary(null);
+      });
+    return () => controller.abort();
   }, []);
 
   return (
-    <div className="activity-hevy flex min-w-0 min-h-[220px] flex-col">
+    <div className="activity-hevy flex min-h-[220px] min-w-0 flex-col">
       <div className="flex items-start justify-between gap-4">
-        <span className="text-lg font-semibold">
-          {summary ? `${summary.month} ${summary.year}` : "Hevy"}
-        </span>
+        <div>
+          <span className="text-lg font-semibold">Workout activity</span>
+          {summary?.isMock && (
+            <p className="text-xs text-muted-foreground">Demo data</p>
+          )}
+        </div>
         <Link
           href="https://hevy.com/user/andre331"
           target="_blank"
@@ -62,124 +95,115 @@ export function HevySummary() {
           from Hevy ↗
         </Link>
       </div>
-      {summary ? (
-        <>
-          <div className="mt-6 grid flex-1 grid-cols-[1fr_auto] items-center gap-6">
-            <div>
-              <div className="mb-2 grid grid-cols-7 text-center text-[10px] font-medium text-muted-foreground">
-                {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
-                  <span key={day + index}>{day}</span>
-                ))}
-              </div>
-              <div className="grid grid-cols-7 gap-y-1 text-center text-xs">
-                {Array.from({
-                  length: new Date(
-                    summary.year,
-                    summary.monthNumber - 1,
-                    1,
-                  ).getDay(),
-                }).map((_, index) => (
-                  <span key={`empty-${index}`} />
-                ))}
-                {Array.from({
-                  length: new Date(
-                    summary.year,
-                    summary.monthNumber,
-                    0,
-                  ).getDate(),
-                }).map((_, index) => {
-                  const day = index + 1;
-                  const isWorkoutDay = summary.workoutDays.includes(day);
-                  return (
-                    <span
-                      key={day}
-                      className={
-                        "mx-auto flex h-6 w-6 items-center justify-center rounded-full " +
-                        (isWorkoutDay
-                          ? "bg-primary font-semibold text-primary-foreground"
-                          : "text-muted-foreground")
-                      }
-                    >
-                      {day}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <p className="text-2xl font-semibold">{summary.workouts}</p>
-                <p className="text-sm text-muted-foreground">Workouts</p>
-              </div>
-              <div>
-                <p className="text-xl font-semibold">
-                  {formatDuration(summary.durationSeconds)}
-                </p>
-                <p className="text-sm text-muted-foreground">Duration</p>
-              </div>
-              <div>
-                <p className="text-xl font-semibold">
-                  {summary.volumeLbs.toLocaleString("en-US", {
-                    maximumFractionDigits: 0,
-                  })}{" "}
-                  lbs
-                </p>
-                <p className="text-sm text-muted-foreground">Volume</p>
-              </div>
-            </div>
-          </div>
-          {summary.recentWorkout && (
-            <div className="mt-auto pt-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] text-muted-foreground">
-                    {summary.recentWorkout.date}
-                  </p>
-                  <p className="truncate text-base font-semibold">
-                    {summary.recentWorkout.title || "Recent workout"}
-                  </p>
-                </div>
-                <Link
-                  href={summary.recentWorkout.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-muted-foreground transition-colors hover:text-primary"
-                >
-                  recent workout ↗
-                </Link>
-              </div>
-              <div className="grid grid-cols-4 gap-2 text-xs">
-                <div>
-                  <p className="font-medium">
-                    {formatDuration(summary.recentWorkout.durationSeconds)}
-                  </p>
-                  <p className="text-muted-foreground">Duration</p>
-                </div>
-                <div>
-                  <p className="font-medium">
-                    {summary.recentWorkout.volumeLbs.toLocaleString("en-US", {
-                      maximumFractionDigits: 0,
-                    })}{" "}
-                    lbs
-                  </p>
-                  <p className="text-muted-foreground">Volume</p>
-                </div>
-                <div>
-                  <p className="font-medium">{summary.recentWorkout.sets}</p>
-                  <p className="text-muted-foreground">Sets</p>
-                </div>
-                <div>
-                  <p className="font-medium">{summary.recentWorkout.records}</p>
-                  <p className="text-muted-foreground">Records</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </>
+      {weeks.length > 0 ? (
+        <figure className="mt-5">
+          <figcaption className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground">
+            <span>Training time · Last 12 weeks</span>
+          </figcaption>
+          <TooltipProvider delayDuration={100}>
+            <ul className="mt-3 grid grid-cols-12 gap-1 sm:gap-2">
+              {weeks.map((week, index) => {
+                const start = weekLabel.format(new Date(week.startDate));
+                const sessions = week.workouts === 1 ? "workout" : "workouts";
+                const detail = [
+                  formatDuration(week.durationSeconds),
+                  `${week.workouts} ${sessions}`,
+                  `${volumeLabel.format(week.volumeLbs)} lbs`,
+                ].join(" · ");
+                return (
+                  <li key={week.startDate} className="min-w-0">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Week of ${start}: ${detail}`}
+                          className="flex h-24 w-full cursor-help items-end border-b border-border outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-full rounded-t-sm bg-primary/75"
+                            style={{
+                              height: `${(week.durationSeconds / maxDuration) * 100}%`,
+                            }}
+                          />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>{detail}</TooltipContent>
+                    </Tooltip>
+                    {index % 2 === 1 && (
+                      <span
+                        aria-hidden="true"
+                        className="mt-1 block text-center text-[10px] tabular-nums text-muted-foreground"
+                      >
+                        {start}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </TooltipProvider>
+        </figure>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Workout stats coming soon
+        <p role="status" className="mt-5 text-sm text-muted-foreground">
+          {summary === undefined
+            ? "Loading workout activity…"
+            : "Workout activity is currently unavailable."}
         </p>
+      )}
+      {summary && (
+        <section className="mt-6" aria-label="Monthly workout totals">
+          <h3 className="text-xs text-muted-foreground">
+            Current Month Stats ({summary.month.slice(0, 3)} {summary.year})
+          </h3>
+          <dl className="mt-2 grid grid-cols-3 gap-2">
+            {[
+              ["Workouts", summary.workouts],
+              ["Duration", formatDuration(summary.durationSeconds)],
+              ["Volume", `${volumeLabel.format(summary.volumeLbs)} lbs`],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {recent && (
+        <section className="mt-auto pt-6" aria-label="Recent workout">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-xs text-muted-foreground">
+                Most Recent Workout ({recent.date})
+              </h3>
+              {recent.title && (
+                <p className="truncate text-base font-semibold">{recent.title}</p>
+              )}
+            </div>
+            <Link
+              href={recent.url}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 text-xs text-muted-foreground transition-colors hover:text-primary"
+            >
+              hevy post ↗
+            </Link>
+          </div>
+          <dl className="grid grid-cols-4 gap-2 text-xs">
+            {[
+              ["Duration", formatDuration(recent.durationSeconds)],
+              ["Volume", `${volumeLabel.format(recent.volumeLbs)} lbs`],
+              ["Sets", recent.sets],
+              ["Records", recent.records],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
     </div>
   );

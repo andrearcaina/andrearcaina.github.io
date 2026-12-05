@@ -1,5 +1,5 @@
 .PHONY: build build-go install-web outdated-web update-web upgrade-web \
-	build-web typecheck-web playwright clean-web run dev dev-mock \
+	build-web typecheck-web playwright clean-web run dev \
 	fmt tidy test vet lint check security-check precommit \
 	gitleaks govulncheck gosec trivy-fs trivy-config \
 	docker-build docker-test docker-integration-test clean

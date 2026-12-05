@@ -16,19 +16,26 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
-COPY . .
-COPY --from=web-build /src/web/out ./web/out
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/site ./cmd/server
-RUN mkdir -p /out/playwright-driver \
-    && PLAYWRIGHT_DRIVER_PATH=/out/playwright-driver \
-       go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 --version
+    PLAYWRIGHT_DRIVER_PATH=/out/playwright-driver PLAYWRIGHT_BROWSERS_PATH=/out/playwright-browsers \
+    go run github.com/mxschmitt/playwright-go/cmd/playwright install --only-shell chromium
+COPY cmd ./cmd
+COPY internal ./internal
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -o /out/site ./cmd/server
 
 FROM debian:bookworm-slim AS production
 
+# Playwright's Chromium libraries for Debian 12, with fonts for headless rendering.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates chromium \
+    && apt-get install -y --no-install-recommends \
+       ca-certificates fonts-liberation \
+       libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 \
+       libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libnspr4 libnss3 \
+       libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
+       libxfixes3 libxkbcommon0 libxrandr2 \
     && rm -rf /var/lib/apt/lists/* \
     && addgroup --system --gid 10001 site \
     && adduser --system --uid 10001 --gid 10001 --home /home/site site \
@@ -37,12 +44,13 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /out/site ./site
-COPY --from=build /src/web/out ./web/out
-COPY --from=build --chown=site:site /out/playwright-driver /opt/playwright-driver
+COPY --from=web-build /src/web/out ./web/out
+COPY --from=build /out/playwright-driver /opt/playwright-driver
+COPY --from=build /out/playwright-browsers /opt/playwright-browsers
 
 ENV PORT=8080 STATIC_DIR=./web/out \
     PLAYWRIGHT_DRIVER_PATH=/opt/playwright-driver \
-    HEVY_CHROMIUM_PATH=/usr/bin/chromium
+    PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 USER 10001:10001
 EXPOSE 8080
 

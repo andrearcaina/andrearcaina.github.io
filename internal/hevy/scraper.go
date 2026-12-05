@@ -221,7 +221,7 @@ func (s *scraper) scrape(ctx context.Context, now time.Time) (WorkoutSummary, er
 		return WorkoutSummary{}, fmt.Errorf("hevy profile redirected to login at %s (%s)", page.URL(), pageState(page))
 	}
 
-	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	firstWeek := startOfWeek(now).AddDate(0, 0, -7*(activityWeeks-1))
 	stalePages := 0
 	for range 500 {
 		items, totalCount, batches, totalKnown, err := collector.snapshot()
@@ -239,7 +239,7 @@ func (s *scraper) scrape(ctx context.Context, now time.Time) (WorkoutSummary, er
 				oldest = started
 			}
 		}
-		if (totalKnown && len(items) >= totalCount) || (!oldest.IsZero() && oldest.Before(startOfMonth)) {
+		if (totalKnown && len(items) >= totalCount) || (!oldest.IsZero() && oldest.Before(firstWeek)) {
 			s.logger.Debug(ctx, "Hevy workout history collection complete", "workouts", len(items), "total", totalCount, "total_known", totalKnown, "batches", batches)
 			break
 		}

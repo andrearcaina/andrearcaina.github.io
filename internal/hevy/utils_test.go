@@ -23,6 +23,14 @@ func TestSummarizeFiltersMonthAndFutureWorkouts(t *testing.T) {
 	if got.RecentWorkout == nil || got.RecentWorkout.URL != "https://hevy.com/workout/v1" {
 		t.Fatalf("recent workout = %#v", got.RecentWorkout)
 	}
+	weeks := got.WeeklyActivity
+	if len(weeks) != 12 ||
+		weeks[0] != (WorkoutWeek{StartDate: "2026-08-10"}) ||
+		weeks[7] != (WorkoutWeek{StartDate: "2026-09-28", Workouts: 1}) ||
+		weeks[10] != (WorkoutWeek{StartDate: "2026-10-19", Workouts: 1, DurationSeconds: 5400, VolumeLbs: 22.046226218}) ||
+		weeks[11] != (WorkoutWeek{StartDate: "2026-10-26", Workouts: 1}) {
+		t.Fatalf("weekly activity = %#v", weeks)
+	}
 }
 
 func TestPreviewCountsSetsAndRecords(t *testing.T) {

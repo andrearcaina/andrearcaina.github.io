@@ -12,7 +12,16 @@ type WorkoutSummary struct {
 	DurationSeconds int             `json:"durationSeconds"`
 	VolumeLbs       float64         `json:"volumeLbs"`
 	WorkoutDays     []int           `json:"workoutDays"`
+	WeeklyActivity  []WorkoutWeek   `json:"weeklyActivity"`
+	IsMock          bool            `json:"isMock,omitempty"`
 	RecentWorkout   *WorkoutPreview `json:"recentWorkout,omitempty"`
+}
+
+type WorkoutWeek struct {
+	StartDate       string  `json:"startDate"`
+	Workouts        int     `json:"workouts"`
+	DurationSeconds int     `json:"durationSeconds"`
+	VolumeLbs       float64 `json:"volumeLbs"`
 }
 
 type WorkoutPreview struct {

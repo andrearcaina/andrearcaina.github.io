@@ -5,19 +5,52 @@ import (
 	"time"
 )
 
+const (
+	activityWeeks     = 12
+	poundsPerKilogram = 2.2046226218
+)
+
+func startOfWeek(date time.Time) time.Time {
+	daysSinceMonday := (int(date.Weekday()) + 6) % 7
+	return time.Date(date.Year(), date.Month(), date.Day()-daysSinceMonday, 0, 0, 0, 0, date.Location())
+}
+
 func summarize(workouts []workout, now time.Time) WorkoutSummary {
 	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	summary := WorkoutSummary{
-		Month:       startOfMonth.Format("January"),
-		Year:        now.Year(),
-		MonthNumber: int(now.Month()),
-		WorkoutDays: []int{},
+		Month:          startOfMonth.Format("January"),
+		Year:           now.Year(),
+		MonthNumber:    int(now.Month()),
+		WorkoutDays:    []int{},
+		WeeklyActivity: make([]WorkoutWeek, activityWeeks),
 	}
 	days := map[int]struct{}{}
+	firstWeek := startOfWeek(now).AddDate(0, 0, -7*(activityWeeks-1))
+	weekIndexes := make(map[string]int, activityWeeks)
+	for i := range summary.WeeklyActivity {
+		date := firstWeek.AddDate(0, 0, 7*i).Format(time.DateOnly)
+		summary.WeeklyActivity[i].StartDate = date
+		weekIndexes[date] = i
+	}
 
 	for _, workout := range workouts {
 		start := workout.StartTime.In(now.Location())
-		if start.Before(startOfMonth) || start.After(now) {
+		if start.After(now) {
+			continue
+		}
+
+		duration := 0
+		if workout.EndTime.After(start) {
+			duration = int(workout.EndTime.Sub(start).Seconds())
+		}
+		volume := workout.EstimatedVolumeKg * poundsPerKilogram
+		if index, ok := weekIndexes[startOfWeek(start).Format(time.DateOnly)]; ok {
+			week := &summary.WeeklyActivity[index]
+			week.Workouts++
+			week.DurationSeconds += duration
+			week.VolumeLbs += volume
+		}
+		if start.Before(startOfMonth) {
 			continue
 		}
 
@@ -26,11 +59,9 @@ func summarize(workouts []workout, now time.Time) WorkoutSummary {
 		if summary.RecentWorkout == nil {
 			summary.RecentWorkout = preview(workout, now.Location())
 		}
-		if !workout.EndTime.IsZero() && workout.EndTime.After(start) {
-			summary.DurationSeconds += int(workout.EndTime.Sub(start).Seconds())
-		}
+		summary.DurationSeconds += duration
 
-		summary.VolumeLbs += workout.EstimatedVolumeKg * 2.2046226218
+		summary.VolumeLbs += volume
 	}
 
 	for day := range days {
@@ -50,7 +81,7 @@ func preview(workout workout, location *time.Location) *WorkoutPreview {
 		Date:      workout.StartTime.In(location).Format("Jan 2, 2006"),
 		Title:     workout.Name,
 		URL:       "https://hevy.com/workout/" + id,
-		VolumeLbs: workout.EstimatedVolumeKg * 2.2046226218,
+		VolumeLbs: workout.EstimatedVolumeKg * poundsPerKilogram,
 	}
 	if !workout.EndTime.IsZero() && workout.EndTime.After(workout.StartTime.Time) {
 		result.DurationSeconds = int(workout.EndTime.Sub(workout.StartTime.Time).Seconds())

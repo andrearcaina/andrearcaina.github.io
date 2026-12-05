@@ -85,10 +85,10 @@ paths:
     get:
       operationId: getHevySummary
       tags: [hevy]
-      summary: Get the current month's workout summary
+      summary: Get monthly totals and 12 weeks of workout activity
       responses:
         '200':
-          description: Current month's workout summary.
+          description: Current month's workout summary and weekly activity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkoutSummary'}
@@ -259,6 +259,20 @@ components:
         workoutDays:
           type: array
           items: {type: integer}
+        weeklyActivity:
+          type: array
+          description: Twelve Monday-starting weeks through the current week, oldest first.
+          items:
+            type: object
+            required: [startDate, workouts, durationSeconds, volumeLbs]
+            properties:
+              startDate: {type: string, format: date}
+              workouts: {type: integer}
+              durationSeconds: {type: integer}
+              volumeLbs: {type: number}
+        isMock:
+          type: boolean
+          description: Present and true for development fixture data.
         recentWorkout:
           anyOf:
             - {$ref: '#/components/schemas/WorkoutPreview'}
