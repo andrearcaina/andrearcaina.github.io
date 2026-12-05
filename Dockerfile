@@ -20,6 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     PLAYWRIGHT_DRIVER_PATH=/out/playwright-driver PLAYWRIGHT_BROWSERS_PATH=/out/playwright-browsers \
     go run github.com/mxschmitt/playwright-go/cmd/playwright install --only-shell chromium
+RUN chmod -R a-w,go-rwx /out/playwright-driver /out/playwright-browsers
 COPY cmd ./cmd
 COPY internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -43,15 +44,16 @@ RUN apt-get update \
     && chown -R site:site /home/site
 
 WORKDIR /app
-COPY --from=build /out/site ./site
+COPY --from=build --chown=10001:10001 --chmod=0500 /out/site ./site
 COPY --from=web-build /src/web/out ./web/out
-COPY --from=build /out/playwright-driver /opt/playwright-driver
-COPY --from=build /out/playwright-browsers /opt/playwright-browsers
+COPY --from=build --chown=10001:10001 /out/playwright-driver /opt/playwright-driver
+COPY --from=build --chown=10001:10001 /out/playwright-browsers /opt/playwright-browsers
 
 ENV PORT=8080 STATIC_DIR=./web/out \
     PLAYWRIGHT_DRIVER_PATH=/opt/playwright-driver \
     PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 USER 10001:10001
+RUN /opt/playwright-driver/node /opt/playwright-driver/package/cli.js --version
 EXPOSE 8080
 
 ENTRYPOINT ["./site"]
