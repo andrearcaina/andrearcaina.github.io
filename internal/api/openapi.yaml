@@ -106,6 +106,19 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/SpotifyNowPlaying'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/spotify/top:
+    get:
+      operationId: getSpotifyTopItems
+      tags: [spotify]
+      summary: Get top artists and tracks
+      responses:
+        '200':
+          description: Spotify picks for the last four weeks.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SpotifyTopItems'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {description: Spotify top items are unavailable.}
   /v1/spotify/login:
     get:
       operationId: startSpotifyLogin
@@ -228,6 +241,22 @@ components:
         pullRequests:
           type: array
           items: {$ref: '#/components/schemas/PullRequest'}
+        openPullRequests:
+          type: array
+          items: {$ref: '#/components/schemas/PullRequest'}
+        mergedPullRequests:
+          type: array
+          items: {$ref: '#/components/schemas/PullRequest'}
+        popularProjects:
+          type: array
+          description: Featured public repositories and public repositories from recent merged contributions, all ranked by stars.
+          maxItems: 8
+          items:
+            type: object
+            required: [repository, stars]
+            properties:
+              repository: {type: string}
+              stars: {type: integer}
     ActivityDay:
       type: object
       required: [date, count, level]
@@ -302,3 +331,20 @@ components:
         progress: {type: integer}
         explicit: {type: boolean}
         message: {type: string}
+    SpotifyTopItems:
+      type: object
+      required: [artists, tracks]
+      properties:
+        artists:
+          type: array
+          items: {$ref: '#/components/schemas/SpotifyTopCard'}
+        tracks:
+          type: array
+          items: {$ref: '#/components/schemas/SpotifyTopCard'}
+    SpotifyTopCard:
+      type: object
+      required: [name, url]
+      properties:
+        name: {type: string}
+        url: {type: string, format: uri}
+        imageUrl: {type: string, format: uri}

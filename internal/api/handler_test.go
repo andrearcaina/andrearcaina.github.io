@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrearcaina/andrearcaina.github.io/internal/config"
+	"github.com/andrearcaina/andrearcaina.github.io/internal/spotify"
 )
 
 func TestCORS(t *testing.T) {
@@ -58,11 +59,11 @@ func TestContactRejectsInvalidEmail(t *testing.T) {
 }
 
 func TestSpotifyReturnsCurrentState(t *testing.T) {
-	handler := &Handler{spotifyCurrent: spotifyNowPlaying{Message: "Not currently listening to anything"}}
+	handler := &Handler{spotify: spotify.NewClient("", "", "", "", nil)}
 	recording := httptest.NewRecorder()
-	handler.spotify(recording, httptest.NewRequest(http.MethodGet, "/v1/spotify/now-playing", nil))
+	handler.spotifyNowPlaying(recording, httptest.NewRequest(http.MethodGet, "/v1/spotify/now-playing", nil))
 
-	if recording.Code != http.StatusOK || !strings.Contains(recording.Body.String(), "Not currently listening") {
+	if recording.Code != http.StatusOK || !strings.Contains(recording.Body.String(), "Spotify is not configured") {
 		t.Fatalf("spotify response = %d %q", recording.Code, recording.Body.String())
 	}
 }

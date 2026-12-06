@@ -5,12 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
 	"net/mail"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,13 +23,13 @@ import (
 	"github.com/andrearcaina/andrearcaina.github.io/internal/hevy"
 	"github.com/andrearcaina/andrearcaina.github.io/internal/logger"
 	"github.com/andrearcaina/andrearcaina.github.io/internal/ratelimit"
+	"github.com/andrearcaina/andrearcaina.github.io/internal/spotify"
 	"github.com/go-chi/chi/v5"
 )
 
 type Handler struct {
 	config         *config.Config
 	logger         *logger.Logger
-	client         *http.Client
 	email          *email.Client
 	github         *github.Client
 	hevy           *hevy.Client
@@ -37,29 +37,25 @@ type Handler struct {
 	githubLimiter  *ratelimit.Limiter
 	spotifyLimiter *ratelimit.Limiter
 	states         sync.Map
-	spotifyMu      sync.RWMutex
-	spotifyCurrent spotifyNowPlaying
+	spotify        *spotify.Client
 }
 
 func NewHandler(cfg *config.Config, appLogger *logger.Logger) *Handler {
 	handler := &Handler{
 		config:         cfg,
 		logger:         appLogger,
-		client:         &http.Client{Timeout: 10 * time.Second},
 		email:          email.NewClient(cfg.ResendAPIKey),
 		github:         github.NewClient("andrearcaina", cfg.GitHubToken, appLogger),
 		hevy:           hevy.NewClient(cfg.HevyUsername, cfg.HevyEmail, cfg.HevyPassword, cfg.HevyHeadless, appLogger),
 		contactLimiter: ratelimit.New(5, time.Minute),
 		githubLimiter:  ratelimit.New(30, time.Minute),
 		spotifyLimiter: ratelimit.New(30, time.Minute),
-		spotifyCurrent: spotifyNowPlaying{Message: "Spotify is not configured"},
+		spotify:        spotify.NewClient(cfg.SpotifyClientID, cfg.SpotifySecret, cfg.SpotifyRefresh, cfg.SpotifyRedirect, appLogger),
 	}
 	if !cfg.HevyMock {
 		handler.hevy.Start(context.Background())
 	}
-	if cfg.SpotifyClientID != "" && cfg.SpotifySecret != "" && cfg.SpotifyRefresh != "" {
-		go handler.startSpotifyPolling()
-	}
+	handler.spotify.Start(context.Background())
 	return handler
 }
 
@@ -73,7 +69,8 @@ func (h *Handler) ServeRoutes() chi.Router {
 	router.With(h.githubLimiter.Middleware).Get("/v1/github/repos", h.githubRepos)
 	router.With(h.githubLimiter.Middleware).Get("/v1/github/activity", h.githubActivity)
 	router.With(h.githubLimiter.Middleware).Get("/v1/hevy/summary", h.hevySummary)
-	router.With(h.spotifyLimiter.Middleware).Get("/v1/spotify/now-playing", h.spotify)
+	router.With(h.spotifyLimiter.Middleware).Get("/v1/spotify/now-playing", h.spotifyNowPlaying)
+	router.With(h.spotifyLimiter.Middleware).Get("/v1/spotify/top", h.spotifyTopItems)
 	router.With(h.spotifyLimiter.Middleware).Get("/v1/spotify/login", h.spotifyLogin)
 	router.With(h.spotifyLimiter.Middleware).Get("/v1/spotify/callback", h.spotifyCallback)
 
@@ -178,120 +175,21 @@ func (h *Handler) contact(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
 
-func (h *Handler) spotify(w http.ResponseWriter, _ *http.Request) {
-	h.spotifyMu.RLock()
-	current := h.spotifyCurrent
-	h.spotifyMu.RUnlock()
-	writeJSON(w, http.StatusOK, current)
+func (h *Handler) spotifyNowPlaying(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.spotify.NowPlaying())
 }
 
-func (h *Handler) startSpotifyPolling() {
-	h.refreshSpotify()
-
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-	for range ticker.C {
-		h.refreshSpotify()
-	}
-}
-
-func (h *Handler) refreshSpotify() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	token, err := h.spotifyAccessToken(ctx)
-	if err != nil {
-		h.logger.Error(ctx, "Failed to get Spotify access token", "error", err)
-		h.setSpotifyCurrent(spotifyNowPlaying{Message: "Currently listening to nothing"})
+func (h *Handler) spotifyTopItems(w http.ResponseWriter, _ *http.Request) {
+	top, ok := h.spotify.TopItems()
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "Spotify top items are unavailable")
 		return
 	}
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.spotify.com/v1/me/player/currently-playing", nil)
-	if err != nil {
-		h.logger.Error(ctx, "Failed to create Spotify request", "error", err)
-		return
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	response, err := h.client.Do(request)
-	if err != nil {
-		h.logger.Error(ctx, "Failed to fetch Spotify now-playing state", "error", err)
-		h.setSpotifyCurrent(spotifyNowPlaying{Message: "Currently listening to nothing"})
-		return
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode == http.StatusNoContent || response.StatusCode >= http.StatusBadRequest {
-		h.setSpotifyCurrent(spotifyNowPlaying{Message: "Not currently listening to anything"})
-		return
-	}
-
-	var playing spotifyCurrentlyPlaying
-	if err := json.NewDecoder(response.Body).Decode(&playing); err != nil || playing.Item == nil {
-		h.setSpotifyCurrent(spotifyNowPlaying{Message: "Not currently listening to anything"})
-		return
-	}
-
-	artists := make([]string, 0, len(playing.Item.Artists))
-	for _, artist := range playing.Item.Artists {
-		artists = append(artists, artist.Name)
-	}
-	imageURL := ""
-	if len(playing.Item.Album.Images) > 0 {
-		imageURL = playing.Item.Album.Images[0].URL
-	}
-
-	h.setSpotifyCurrent(spotifyNowPlaying{
-		IsPlaying:     playing.IsPlaying,
-		Title:         playing.Item.Name,
-		Artist:        strings.Join(artists, ", "),
-		Album:         playing.Item.Album.Name,
-		AlbumImageURL: imageURL,
-		SongURL:       playing.Item.ExternalURLs.Spotify,
-		Duration:      playing.Item.Duration,
-		Progress:      playing.Progress,
-		Explicit:      playing.Item.Explicit,
-	})
-}
-
-func (h *Handler) setSpotifyCurrent(current spotifyNowPlaying) {
-	h.spotifyMu.Lock()
-	h.spotifyCurrent = current
-	h.spotifyMu.Unlock()
-}
-
-func (h *Handler) spotifyAccessToken(ctx context.Context) (string, error) {
-	form := url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {h.config.SpotifyRefresh},
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://accounts.spotify.com/api/token", strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	request.SetBasicAuth(h.config.SpotifyClientID, h.config.SpotifySecret)
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	response, err := h.client.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = response.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 4<<10))
-	if err != nil {
-		return "", err
-	}
-	if response.StatusCode >= http.StatusBadRequest {
-		return "", fmt.Errorf("spotify token endpoint returned status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	var token spotifyTokenResponse
-	if err := json.Unmarshal(body, &token); err != nil {
-		return "", err
-	}
-	return token.AccessToken, nil
+	writeJSON(w, http.StatusOK, top)
 }
 
 func (h *Handler) spotifyLogin(w http.ResponseWriter, r *http.Request) {
-	if h.config.SpotifyClientID == "" || h.config.SpotifySecret == "" || h.config.SpotifyRedirect == "" {
+	if !h.spotify.AuthorizationConfigured() {
 		writeError(w, http.StatusServiceUnavailable, "Spotify authorization is not configured")
 		return
 	}
@@ -302,15 +200,7 @@ func (h *Handler) spotifyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	h.states.Store(state, time.Now().Add(10*time.Minute))
 
-	redirectURI := h.config.SpotifyRedirect
-	query := url.Values{
-		"response_type": {"code"},
-		"client_id":     {h.config.SpotifyClientID},
-		"scope":         {"user-read-currently-playing user-read-playback-state"},
-		"redirect_uri":  {redirectURI},
-		"state":         {state},
-	}
-	http.Redirect(w, r, "https://accounts.spotify.com/authorize?"+query.Encode(), http.StatusFound)
+	http.Redirect(w, r, h.spotify.AuthorizationURL(state), http.StatusFound)
 }
 
 func (h *Handler) spotifyCallback(w http.ResponseWriter, r *http.Request) {
@@ -328,40 +218,19 @@ func (h *Handler) spotifyCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	form := url.Values{
-		"grant_type":   {"authorization_code"},
-		"code":         {code},
-		"redirect_uri": {h.config.SpotifyRedirect},
-	}
-	request, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "https://accounts.spotify.com/api/token", strings.NewReader(form.Encode()))
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create Spotify request")
-		return
-	}
-	request.SetBasicAuth(h.config.SpotifyClientID, h.config.SpotifySecret)
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	response, err := h.client.Do(request)
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "Spotify token exchange failed")
-		return
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode >= http.StatusBadRequest {
-		writeError(w, http.StatusBadGateway, "Spotify token exchange failed")
-		return
-	}
-
-	var token struct {
-		RefreshToken string `json:"refresh_token"`
-	}
-	if err := json.NewDecoder(response.Body).Decode(&token); err != nil {
+	refreshToken, err := h.spotify.ExchangeCode(r.Context(), code)
+	if errors.Is(err, spotify.ErrInvalidTokenResponse) {
 		writeError(w, http.StatusBadGateway, "invalid Spotify token response")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Spotify token exchange failed")
 		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"message":       "Spotify authorization succeeded; store the refresh token as SPOTIFY_REFRESH_TOKEN",
-		"refresh_token": token.RefreshToken,
+		"refresh_token": refreshToken,
 	})
 }
 

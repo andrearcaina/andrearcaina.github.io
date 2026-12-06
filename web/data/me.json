@@ -11,6 +11,7 @@
   "education": {
     "degree": "Bachelor of Science (Honours), Computer Science (Co-op)",
     "institution": "Toronto Metropolitan University (TMU, formerly Ryerson University)",
+    "logo": "/images/tmu.jpg",
     "location": "Toronto, ON",
     "date": "Sept 2022 — Apr 2027",
     "involvements": ["Backend Lead @ PACS", "Backend Engineer @ USSTM", "Web Developer @ TMUCSA"],
@@ -20,6 +21,7 @@
     {
       "role": "Open Source Contributor",
       "company": "Linux Foundation (CNCF and LF AI & Data)",
+      "logo": "/images/linux_foundation.png",
       "location": "Markham, ON (Remote)",
       "date": "Aug 2026 — Present",
       "description": "Contributing to cloud-native infrastructure projects including Flux CD, OpenTelemetry, gRPC-Go, Flyte, Kepler, and Trickster by improving Helm charts, unit and end-to-end test coverage, CI workflows, and overall software and system reliability.",
@@ -28,6 +30,7 @@
     {
       "role": "Software Engineer Intern",
       "company": "Environment and Climate Change Canada (ECCC)",
+      "logo": "/images/gov_canada.jpg",
       "location": "North York, ON",
       "date": "Jun 2025 — Aug 2026",
       "description": "Modernized mission-critical weather, maritime, and Coast Guard systems by upgrading Java services, building Go test automation, and troubleshooting C++ decoders and production workflows.",
@@ -36,6 +39,7 @@
     {
       "role": "Backend Engineer",
       "company": "Undergraduate Science Society of TMU (USSTM)",
+      "logo": "/images/usstm.jpg",
       "location": "Toronto, ON",
       "date": "Jan 2025 — Present",
       "description": "Co-owned a contract-first Go REST API for a campus item-lending service, deployed on Amazon EC2 with Docker Compose and Caddy, with secure S3 uploads and asynchronous email delivery.",
@@ -44,6 +48,7 @@
     {
       "role": "Software Engineer Intern",
       "company": "DataKinetics",
+      "logo": "/images/dkl.png",
       "location": "Ottawa, ON",
       "date": "May 2024 — Aug 2024",
       "description": "Led development of a Spring Boot REST API and dashboard that converted COBOL copybooks to JSON and helped engineers edit Db2 records and troubleshoot mainframe data.",

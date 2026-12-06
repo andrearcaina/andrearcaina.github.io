@@ -461,29 +461,128 @@
 .tech-stack-item:hover { background: var(--secondary); color: var(--foreground); }
 .tech-stack:hover .tech-stack-track { animation-play-state: paused; }
 
-.activity-grid {
+.activity-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 29rem;
+  padding: 1.3rem;
+  border-radius: 0.9rem;
+  background: var(--card);
+}
+
+.activity-panels {
   display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.activity-panels > [role="tabpanel"] {
+  display: grid;
+  align-content: center;
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.activity-panels > [aria-hidden="true"] {
+  visibility: hidden;
+}
+
+@media (width > 700px) {
+  .activity-panels > [data-activity-panel="lifting"] {
+    contain: size;
+    align-content: safe center;
+    padding-bottom: 1rem;
+  }
+}
+
+.activity-pair,
+.activity-github-layout {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.activity-pair {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.85rem;
 }
 
-.activity-column {
+.activity-github-layout {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.activity-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.activity-tabs {
   display: grid;
-  min-width: 0;
-  gap: 0.85rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 1;
+  gap: 0.75rem;
 }
 
-.activity-hevy {
-  padding: 1.3rem;
-  border-radius: 0.9rem;
-  background: var(--card);
+.activity-tabs button {
+  position: relative;
+  cursor: pointer;
+  padding: 0.6rem 0;
+  border-bottom: 2px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.82rem;
+  text-align: left;
 }
 
-.activity-github {
-  min-width: 0;
-  padding: 1.3rem;
-  border-radius: 0.9rem;
-  background: var(--card);
+.activity-tabs button:hover,
+.activity-tabs button[aria-selected="true"] {
+  color: var(--foreground);
+}
+
+.activity-tab-progress {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  left: 0;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  animation: activity-tab-fill 10s linear both;
+}
+
+.activity-card:hover .activity-tab-progress,
+.activity-card:has(:focus-visible) .activity-tab-progress,
+.activity-card[data-paused="true"] .activity-tab-progress {
+  animation-play-state: paused;
+}
+
+.activity-rotation-control {
+  display: grid;
+  flex: none;
+  width: 2.25rem;
+  place-items: center;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+
+.activity-rotation-control:hover {
+  color: var(--foreground);
+}
+
+@keyframes activity-tab-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-tab-progress {
+    animation: none;
+  }
+
+  .activity-rotation-control {
+    display: none;
+  }
 }
 
 .activity-spotify {
@@ -692,11 +791,6 @@
   color: var(--muted-foreground);
   font-size: 0.94rem;
   line-height: 1.65;
-}
-
-.education-copy strong {
-  color: var(--foreground);
-  font-weight: 500;
 }
 
 .post-list {
@@ -1099,13 +1193,18 @@ button.gallery-card { width: 100%; padding: 0; border: 0; text-align: left; curs
 
   .repo-grid,
   .elsewhere-preview,
-  .activity-grid {
+  .activity-pair,
+  .activity-github-layout {
     grid-template-columns: 1fr;
   }
 
-  .activity-github,
-  .activity-hevy {
+  .activity-card {
+    min-height: 23rem;
     padding: 1.1rem;
+  }
+
+  .activity-panels > [aria-hidden="true"] {
+    display: none;
   }
 
   .activity-spotify {

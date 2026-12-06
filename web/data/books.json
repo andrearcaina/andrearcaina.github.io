@@ -1,0 +1,17 @@
+[
+  {
+    "title": "Distributed Systems, 4th Edition",
+    "href": "https://www.distributed-systems.net/index.php/books/ds4/ds4-ebook/",
+    "source": "Free PDF"
+  },
+  {
+    "title": "Designing Data-Intensive Applications",
+    "href": "https://dataintensive.net/",
+    "source": "Book"
+  },
+  {
+    "title": "Database Internals",
+    "href": "https://www.oreilly.com/library/view/database-internals/9781492040330/",
+    "source": "Book"
+  }
+]

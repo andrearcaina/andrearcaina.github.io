@@ -1,3 +1,4 @@
+import Image from "next/image";
 import me from "@/data/me.json";
 
 const { education } = me;
@@ -7,9 +8,21 @@ export function Education() {
     <section className="education-note" aria-labelledby="education-heading">
       <p className="section-label">on paper</p>
       <div className="education-copy">
-        <h3 id="education-heading">
-          <strong>{education.degree}</strong> at {education.institution}
-        </h3>
+        <div className="flex items-center gap-3">
+          <Image
+            src={education.logo}
+            alt=""
+            width={40}
+            height={26}
+            className="size-10 shrink-0 rounded-md bg-muted object-contain"
+          />
+          <div>
+            <h3 id="education-heading" className="font-medium text-foreground">
+              {education.degree}
+            </h3>
+            <p className="text-primary">{education.institution}</p>
+          </div>
+        </div>
         <p className="mt-2">
           {education.date} · {education.location}
         </p>

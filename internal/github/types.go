@@ -28,9 +28,17 @@ type ActivityDay struct {
 }
 
 type Activity struct {
-	Total        int           `json:"total"`
-	Days         []ActivityDay `json:"days"`
-	PullRequests []PullRequest `json:"pullRequests"`
+	Total              int                  `json:"total"`
+	Days               []ActivityDay        `json:"days"`
+	PullRequests       []PullRequest        `json:"pullRequests"`
+	OpenPullRequests   []PullRequest        `json:"openPullRequests"`
+	MergedPullRequests []PullRequest        `json:"mergedPullRequests"`
+	PopularProjects    []ContributedProject `json:"popularProjects"`
+}
+
+type ContributedProject struct {
+	Repository string `json:"repository"`
+	Stars      int    `json:"stars"`
 }
 
 type PullRequest struct {
@@ -60,8 +68,9 @@ type graphqlResponse struct {
 					Merged     bool   `json:"merged"`
 					IsDraft    bool   `json:"isDraft"`
 					Repository struct {
-						NameWithOwner string `json:"nameWithOwner"`
-						IsPrivate     bool   `json:"isPrivate"`
+						NameWithOwner  string `json:"nameWithOwner"`
+						IsPrivate      bool   `json:"isPrivate"`
+						StargazerCount int    `json:"stargazerCount"`
 					} `json:"repository"`
 				} `json:"nodes"`
 				PageInfo struct {

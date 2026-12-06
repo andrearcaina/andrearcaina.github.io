@@ -1,14 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FiArrowUpRight } from "react-icons/fi";
+import { ActivityCard } from "@/components/activity-card";
 import { Education } from "@/components/education";
 import { ExperienceTimeline } from "@/components/experience-timeline";
-import { GitHubActivity } from "@/components/github-activity";
 import { GitHubRepoCards } from "@/components/github-repo-cards";
 import { GalleryPreview } from "@/components/gallery-preview";
-import { HevySummary } from "@/components/hevy-summary";
 import { PostList } from "@/components/post-list";
-import { SpotifyNowPlaying } from "@/components/spotify-now-playing";
 import { TechStackScroll } from "@/components/tech-stack-scroll";
 import me from "@/data/me.json";
 import galleryPhotos from "@/data/gallery.json";
@@ -123,13 +121,7 @@ export default async function HomePage() {
             </h2>
           </div>
         </div>
-        <div className="activity-grid">
-          <div className="activity-column">
-            <GitHubActivity />
-            <SpotifyNowPlaying />
-          </div>
-          <HevySummary />
-        </div>
+        <ActivityCard />
       </section>
 
       <section className="section" aria-labelledby="notes-heading">

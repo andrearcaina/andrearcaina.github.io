@@ -28,7 +28,18 @@ type Client struct {
 
 const activityCacheTTL = 10 * time.Minute
 
-const maxPublicPullRequests = 4
+const (
+	maxPublicPullRequests   = 4
+	maxPullRequestsPerState = 7
+	maxPopularProjects      = 8
+)
+
+var featuredProjects = [...]string{
+	"grpc/grpc-go",
+	"open-telemetry/opentelemetry-operator",
+	"open-telemetry/opentelemetry-go",
+	"fluxcd/flux2",
+}
 
 func NewClient(username, token string, appLogger *applogger.Logger) *Client {
 	if appLogger == nil {
@@ -145,9 +156,31 @@ func (c *Client) fetchActivity(ctx context.Context) (Activity, error) {
 		return Activity{}, err
 	}
 
-	query := `query($login: String!, $after: String) {
+	calendar.PullRequests, _, err = c.fetchPullRequests(ctx, nil, maxPublicPullRequests)
+	if err != nil {
+		return Activity{}, err
+	}
+	calendar.OpenPullRequests, _, err = c.fetchPullRequests(ctx, []string{"OPEN"}, maxPullRequestsPerState)
+	if err != nil {
+		return Activity{}, err
+	}
+	var recentProjects []ContributedProject
+	calendar.MergedPullRequests, recentProjects, err = c.fetchPullRequests(ctx, []string{"MERGED"}, maxPullRequestsPerState)
+	if err != nil {
+		return Activity{}, err
+	}
+	featured, err := c.fetchFeaturedProjects(ctx)
+	if err != nil {
+		c.logger.Error(ctx, "Failed to fetch featured repository stars", "error", err)
+	}
+	calendar.PopularProjects = mergePopularProjects(featured, recentProjects)
+	return calendar, nil
+}
+
+func (c *Client) fetchPullRequests(ctx context.Context, states []string, limit int) ([]PullRequest, []ContributedProject, error) {
+	query := `query($login: String!, $after: String, $states: [PullRequestState!]) {
   user(login: $login) {
-			pullRequests(first: 50, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) {
+    pullRequests(first: 50, after: $after, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes {
         title
         url
@@ -158,6 +191,7 @@ func (c *Client) fetchActivity(ctx context.Context) (Activity, error) {
         repository {
           nameWithOwner
           isPrivate
+          stargazerCount
         }
       }
       pageInfo {
@@ -168,36 +202,38 @@ func (c *Client) fetchActivity(ctx context.Context) (Activity, error) {
   }
 }`
 
-	pullRequests := make([]PullRequest, 0, maxPublicPullRequests)
+	pullRequests := make([]PullRequest, 0, limit)
+	projects := make(map[string]ContributedProject)
 	var cursor *string
-	for len(pullRequests) < maxPublicPullRequests {
+	for len(pullRequests) < limit {
 		body := graphqlRequest{
 			Query: query,
 			Variables: map[string]any{
-				"login": c.username,
-				"after": cursor,
+				"login":  c.username,
+				"after":  cursor,
+				"states": states,
 			},
 		}
 		var result graphqlResponse
-		response, err := c.client.R().
-			SetContext(ctx).
-			SetHeader("Accept", "application/vnd.github+json").
-			SetHeader("Authorization", "Bearer "+c.token).
-			SetBody(body).
-			SetResult(&result).
-			Post("https://api.github.com/graphql")
-		if err != nil {
-			return Activity{}, err
-		}
-		if response.StatusCode() >= 400 {
-			return Activity{}, fmt.Errorf("GitHub GraphQL returned status %d: %s", response.StatusCode(), response.String())
+		if err := c.fetchGraphQL(ctx, body, &result); err != nil {
+			return nil, nil, err
 		}
 		if len(result.Errors) > 0 {
-			return Activity{}, fmt.Errorf("GitHub GraphQL query failed: %s", result.Errors[0].Message)
+			return nil, nil, fmt.Errorf("GitHub GraphQL query failed: %s", result.Errors[0].Message)
 		}
 
 		for _, pullRequest := range result.Data.User.PullRequests.Nodes {
 			if pullRequest.Repository.IsPrivate || !isExternalRepository(pullRequest.Repository.NameWithOwner, c.username) {
+				continue
+			}
+			repository := pullRequest.Repository
+			if pullRequest.Merged && repository.StargazerCount > 0 {
+				projects[repository.NameWithOwner] = ContributedProject{
+					Repository: repository.NameWithOwner,
+					Stars:      repository.StargazerCount,
+				}
+			}
+			if len(pullRequests) >= limit {
 				continue
 			}
 			pullRequests = append(pullRequests, PullRequest{
@@ -209,9 +245,6 @@ func (c *Client) fetchActivity(ctx context.Context) (Activity, error) {
 				Merged:     pullRequest.Merged,
 				IsDraft:    pullRequest.IsDraft,
 			})
-			if len(pullRequests) == maxPublicPullRequests {
-				break
-			}
 		}
 
 		if !result.Data.User.PullRequests.PageInfo.HasNextPage {
@@ -220,7 +253,88 @@ func (c *Client) fetchActivity(ctx context.Context) (Activity, error) {
 		nextCursor := result.Data.User.PullRequests.PageInfo.EndCursor
 		cursor = &nextCursor
 	}
-	return Activity{Total: calendar.Total, Days: calendar.Days, PullRequests: pullRequests}, nil
+	popular := make([]ContributedProject, 0, len(projects))
+	for _, project := range projects {
+		popular = append(popular, project)
+	}
+	sortProjectsByStars(popular)
+	return pullRequests, popular, nil
+}
+
+func (c *Client) fetchGraphQL(ctx context.Context, query graphqlRequest, result any) error {
+	response, err := c.client.R().
+		SetContext(ctx).
+		SetHeader("Accept", "application/vnd.github+json").
+		SetHeader("Authorization", "Bearer "+c.token).
+		SetBody(query).
+		SetResult(result).
+		Post("https://api.github.com/graphql")
+	if err != nil {
+		return err
+	}
+	if response.StatusCode() >= 400 {
+		return fmt.Errorf("GitHub GraphQL returned status %d: %s", response.StatusCode(), response.String())
+	}
+	return nil
+}
+
+func (c *Client) fetchFeaturedProjects(ctx context.Context) ([]ContributedProject, error) {
+	var query strings.Builder
+	query.WriteString("query FeaturedProjects {")
+	for i, repo := range featuredProjects {
+		owner, name, _ := strings.Cut(repo, "/")
+		fmt.Fprintf(&query, " repo%d: repository(owner: %q, name: %q) { nameWithOwner stargazerCount isPrivate }", i, owner, name)
+	}
+	query.WriteString(" }")
+
+	var result struct {
+		Data map[string]*struct {
+			NameWithOwner  string `json:"nameWithOwner"`
+			StargazerCount int    `json:"stargazerCount"`
+			IsPrivate      bool   `json:"isPrivate"`
+		} `json:"data"`
+	}
+	if err := c.fetchGraphQL(ctx, graphqlRequest{Query: query.String()}, &result); err != nil {
+		return nil, err
+	}
+	projects := make([]ContributedProject, 0, len(featuredProjects))
+	for i := range featuredProjects {
+		repo := result.Data["repo"+strconv.Itoa(i)]
+		if repo != nil && !repo.IsPrivate && repo.NameWithOwner != "" {
+			projects = append(projects, ContributedProject{Repository: repo.NameWithOwner, Stars: repo.StargazerCount})
+		}
+	}
+	return projects, nil
+}
+
+func mergePopularProjects(featured, recent []ContributedProject) []ContributedProject {
+	projects := make([]ContributedProject, 0, maxPopularProjects)
+	seen := make(map[string]bool, maxPopularProjects)
+collect:
+	for _, group := range [][]ContributedProject{featured, recent} {
+		for _, project := range group {
+			key := strings.ToLower(project.Repository)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			projects = append(projects, project)
+			if len(projects) == maxPopularProjects {
+				break collect
+			}
+		}
+	}
+	sortProjectsByStars(projects)
+	return projects
+}
+
+func sortProjectsByStars(projects []ContributedProject) {
+	sort.Slice(projects, func(i, j int) bool {
+		if projects[i].Stars == projects[j].Stars {
+			return projects[i].Repository < projects[j].Repository
+		}
+		return projects[i].Stars > projects[j].Stars
+	})
 }
 
 func isExternalRepository(nameWithOwner, username string) bool {
