@@ -2,9 +2,9 @@ package ratelimit
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,22 +38,54 @@ func (l *Limiter) Middleware(next http.Handler) http.Handler {
 
 type clientIPContextKey struct{}
 
-func ClientIP(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		clientIP := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			clientIP = strings.TrimSpace(strings.Split(forwarded, ",")[0])
-		}
-		if address, _, err := net.SplitHostPort(clientIP); err == nil {
-			clientIP = address
-		}
-		if parsed, err := netip.ParseAddr(clientIP); err == nil {
-			clientIP = parsed.String()
-		}
+func ClientIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := clientAddress(r, trusted)
+			ctx := context.WithValue(r.Context(), clientIPContextKey{}, ip.String())
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
 
-		ctx := context.WithValue(r.Context(), clientIPContextKey{}, clientIP)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+func clientAddress(r *http.Request, trusted []netip.Prefix) netip.Addr {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		addr, _ := netip.ParseAddr(r.RemoteAddr)
+		return addr.Unmap()
+	}
+	addr := peer.Addr().Unmap()
+	// Walk from the socket peer towards the client. Only a trusted hop
+	// can vouch for the address immediately preceding it.
+	values := r.Header.Values("X-Forwarded-For")
+	for _, value := range slices.Backward(values) {
+
+		for {
+			if !isTrusted(addr, trusted) {
+				return addr
+			}
+			comma := strings.LastIndexByte(value, ',')
+			prev, err := netip.ParseAddr(strings.TrimSpace(value[comma+1:]))
+			if err != nil || prev.Zone() != "" {
+				return addr
+			}
+			addr = prev.Unmap()
+			if comma < 0 {
+				break
+			}
+			value = value[:comma]
+		}
+	}
+	return addr
+}
+
+func isTrusted(addr netip.Addr, proxies []netip.Prefix) bool {
+	for _, prefix := range proxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func clientIPFromContext(ctx context.Context) string {

@@ -7,12 +7,15 @@ func TestNewUsesDefaults(t *testing.T) {
 		"PORT", "METRICS_PORT", "STATIC_DIR", "API_HOST", "SITE_HOST", "HEVY_USERNAME", "HEVY_HEADLESS", "HEVY_MOCK",
 		"ALLOWED_ORIGINS", "RESEND_API_KEY", "EMAIL", "GITHUB_TOKEN", "HEVY_EMAIL",
 		"HEVY_PASSWORD", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "SPOTIFY_REFRESH_TOKEN",
-		"SPOTIFY_REDIRECT_URI",
+		"SPOTIFY_REDIRECT_URI", "TRUSTED_PROXY_CIDRS",
 	} {
 		t.Setenv(key, "")
 	}
 
 	cfg := New()
+	if len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("unexpected trusted proxies: %v", cfg.TrustedProxies)
+	}
 	if cfg.Port != ":8080" || cfg.MetricsPort != ":9090" || cfg.StaticDir != "./web/out" || cfg.APIHost != "api.andrearcaina.ca" {
 		t.Fatalf("unexpected defaults: %#v", cfg)
 	}
@@ -21,6 +24,19 @@ func TestNewUsesDefaults(t *testing.T) {
 	}
 	if len(cfg.AllowedOrigins) == 0 {
 		t.Fatal("expected default allowed origins")
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	t.Setenv("TRUSTED_PROXY_CIDRS", "10.0.0.1/24, 2001:db8::/64")
+	got := New().TrustedProxies
+	if len(got) != 2 || got[0].String() != "10.0.0.0/24" || got[1].String() != "2001:db8::/64" {
+		t.Fatalf("unexpected proxy ranges: %v", got)
+	}
+	for _, invalid := range []string{"10.0.0.1/32, invalid", "0.0.0.0/0", "::/0"} {
+		if len(trustedProxies(invalid)) != 0 {
+			t.Fatalf("accepted invalid proxy configuration %q", invalid)
+		}
 	}
 }
 

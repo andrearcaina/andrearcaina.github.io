@@ -17,6 +17,17 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       90 * time.Second,
+	}
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -25,16 +36,9 @@ func main() {
 	cfg := config.New()
 
 	apiHandler := api.NewHandler(cfg, appLogger)
-	server := &http.Server{
-		Addr:              cfg.Port,
-		Handler:           web.NewHandler(cfg).ServeRoutes(appLogger, apiHandler),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-	metricsServer := &http.Server{
-		Addr:              cfg.MetricsPort,
-		Handler:           promhttp.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	defer apiHandler.Close()
+	server := newServer(cfg.Port, web.NewHandler(cfg).ServeRoutes(appLogger, apiHandler))
+	metricsServer := newServer(cfg.MetricsPort, promhttp.Handler())
 
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error {

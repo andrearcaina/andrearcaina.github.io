@@ -52,6 +52,8 @@ spec:
                         value: {{ .Values.env.siteHost | quote }}
                       - name: ALLOWED_ORIGINS
                         value: {{ .Values.env.allowedOrigins | quote }}
+                      - name: TRUSTED_PROXY_CIDRS
+                        value: {{ .Values.env.trustedProxyCIDRs | quote }}
                       - name: GITHUB_TOKEN
                         valueFrom:
                             secretKeyRef:

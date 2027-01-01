@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:25-alpine AS web-build
+FROM node:26-alpine AS web-build
 
 WORKDIR /src
 COPY web/package*.json ./web/

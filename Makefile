@@ -100,7 +100,7 @@ docker-test: docker-build
 
 docker-integration-test: docker-build
 	set -a; . ./.env; set +a; SITE_IMAGE=$(IMAGE) \
-		go test -tags=integration ./internal/integration -run TestDockerHevyScrape -v -timeout=6m
+		go test -tags=integration ./internal/integration -count=1 -v -timeout=8m
 
 clean-web:
 	rm -rf web/out web/.next

@@ -25,7 +25,7 @@ jobs:
             - name: Set up Node
               uses: actions/setup-node@v7
               with:
-                  node-version: 22
+                  node-version: 26
                   cache: npm
                   cache-dependency-path: web/package-lock.json
 
@@ -55,7 +55,7 @@ jobs:
 
         steps:
             - name: Check out repository
-              uses: actions/checkout@v6
+              uses: actions/checkout@v7
               with:
                   fetch-depth: 0
 
@@ -65,18 +65,38 @@ jobs:
                   go-version-file: go.mod
                   cache: true
 
-            - name: Install govulncheck
+            - name: Install security tools
               run: |
-                  go install golang.org/x/vuln/cmd/govulncheck@latest
-                  go install github.com/securego/gosec/v2/cmd/gosec@latest
-                  go install github.com/zricethezav/gitleaks/v8@latest
+                  go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+                  go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+                  go install github.com/zricethezav/gitleaks/v8@v8.30.1
                   echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
             - name: Install Trivy
+              working-directory: ${{ runner.temp }}
+              env:
+                  ARCHIVE: trivy_0.77.0_Linux-64bit.tar.gz
+                  SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
               run: |
-                  curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-                    | sh -s -- -b "$HOME/.local/bin" v0.77.0
+                  curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$ARCHIVE"
+                  echo "$SHA256  $ARCHIVE" | sha256sum --check
+                  mkdir -p "$HOME/.local/bin"
+                  tar -xzf "$ARCHIVE" -C "$HOME/.local/bin" trivy
                   echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
             - name: Run security checks
               run: make security-check
+
+    release:
+        needs: [test, security]
+        if: >-
+            github.event_name == 'push' &&
+            github.repository == 'andrearcaina/andrearcaina.github.io' &&
+            github.ref == 'refs/heads/main' &&
+            !github.event.deleted
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/push-image.yml
+        secrets:
+            HOMELAB_REPO_TOKEN: ${{ secrets.HOMELAB_REPO_TOKEN }}

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"log/slog"
+	"net/netip"
 	"os"
 	"slices"
 	"strconv"
@@ -28,6 +30,7 @@ type Config struct {
 	SpotifyRefresh  string
 	SpotifyRedirect string
 	AllowedOrigins  []string
+	TrustedProxies  []netip.Prefix
 }
 
 func New() *Config {
@@ -62,7 +65,25 @@ func New() *Config {
 		SpotifyRefresh:  os.Getenv("SPOTIFY_REFRESH_TOKEN"),
 		SpotifyRedirect: os.Getenv("SPOTIFY_REDIRECT_URI"),
 		AllowedOrigins:  allowedOrigins,
+		TrustedProxies:  trustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS")),
 	}
+}
+
+func trustedProxies(value string) []netip.Prefix {
+	var proxies []netip.Prefix
+	for entry := range strings.SplitSeq(value, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil || prefix.Bits() == 0 {
+			slog.Error("Invalid TRUSTED_PROXY_CIDRS, ignoring forwarded addresses", "cidr", entry)
+			return nil
+		}
+		proxies = append(proxies, prefix.Masked())
+	}
+	return proxies
 }
 
 func listenAddress(value string) string {

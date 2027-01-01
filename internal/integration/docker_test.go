@@ -16,23 +16,11 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-func TestDockerHevyScrape(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-	defer cancel()
-
-	env := make(map[string]string)
-	for _, entry := range os.Environ() {
-		key, value, ok := strings.Cut(entry, "=")
-		if ok {
-			env[key] = value
-		}
-	}
-	image := env["SITE_IMAGE"]
+func startSite(t *testing.T, ctx context.Context, env map[string]string) (testcontainers.Container, string) {
+	t.Helper()
+	image := os.Getenv("SITE_IMAGE")
 	if image == "" {
 		t.Fatal("SITE_IMAGE must be set")
-	}
-	if env["HEVY_EMAIL"] == "" || env["HEVY_PASSWORD"] == "" {
-		t.Fatal("HEVY_EMAIL and HEVY_PASSWORD must be set in the environment")
 	}
 
 	container, err := testcontainers.Run(ctx, image,
@@ -64,6 +52,68 @@ func TestDockerHevyScrape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get site endpoint: %v", err)
 	}
+	return container, endpoint
+}
+
+func TestDockerRateLimit(t *testing.T) {
+	// Docker forwards published ports through the host or bridge gateway.
+	const localProxies = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+	for _, tc := range []struct {
+		name    string
+		proxies string
+		want    [3]string
+	}{
+		{"trusted", localProxies, [3]string{"29", "28", "29"}},
+		{"untrusted", "", [3]string{"29", "28", "27"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			_, endpoint := startSite(t, ctx, map[string]string{
+				"API_HOST":            "api.localhost",
+				"HEVY_MOCK":           "true",
+				"TRUSTED_PROXY_CIDRS": tc.proxies,
+			})
+
+			for i, ip := range []string{"203.0.113.1", "203.0.113.1", "203.0.113.2"} {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/v1/spotify/now-playing", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Host = "api.localhost"
+				req.Header.Set("X-Forwarded-For", ip)
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatalf("request %d from %s: %v", i+1, ip, err)
+				}
+				_ = resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("request %d from %s: status = %d, want 200", i+1, ip, resp.StatusCode)
+				}
+				if got := resp.Header.Get("X-RateLimit-Remaining"); got != tc.want[i] {
+					t.Fatalf("request %d from %s: remaining = %q, want %q", i+1, ip, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestDockerHevyScrape(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+
+	env := make(map[string]string)
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			env[key] = value
+		}
+	}
+	if env["HEVY_EMAIL"] == "" || env["HEVY_PASSWORD"] == "" {
+		t.Fatal("HEVY_EMAIL and HEVY_PASSWORD must be set in the environment")
+	}
+
+	container, endpoint := startSite(t, ctx, env)
 	response, err := http.Get(endpoint + "/healthz")
 	if err != nil {
 		t.Fatalf("check site health: %v", err)

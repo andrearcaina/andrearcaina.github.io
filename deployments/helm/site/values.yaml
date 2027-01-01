@@ -15,6 +15,8 @@ secret:
 env:
     apiHost: api.andrearcaina.ca
     siteHost: andrearcaina.ca
+    # Set trusted proxy CIDRs per deployment to enable forwarded client IPs.
+    trustedProxyCIDRs: ""
     allowedOrigins: https://andrearcaina.ca,https://www.andrearcaina.ca,https://andrearcaina.vercel.app,http://localhost:3000,http://localhost:8080
     hevyUsername: andre331
     hevyHeadless: true

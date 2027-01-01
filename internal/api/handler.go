@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/andrearcaina/andrearcaina.github.io/internal/config"
@@ -25,6 +24,7 @@ import (
 	"github.com/andrearcaina/andrearcaina.github.io/internal/ratelimit"
 	"github.com/andrearcaina/andrearcaina.github.io/internal/spotify"
 	"github.com/go-chi/chi/v5"
+	"github.com/jellydator/ttlcache/v3"
 )
 
 type Handler struct {
@@ -36,7 +36,7 @@ type Handler struct {
 	contactLimiter *ratelimit.Limiter
 	githubLimiter  *ratelimit.Limiter
 	spotifyLimiter *ratelimit.Limiter
-	states         sync.Map
+	states         *ttlcache.Cache[string, struct{}]
 	spotify        *spotify.Client
 }
 
@@ -56,12 +56,25 @@ func NewHandler(cfg *config.Config, appLogger *logger.Logger) *Handler {
 		handler.hevy.Start(context.Background())
 	}
 	handler.spotify.Start(context.Background())
+	if handler.spotify.AuthorizationConfigured() {
+		handler.states = ttlcache.New[string, struct{}](
+			ttlcache.WithTTL[string, struct{}](10*time.Minute),
+			ttlcache.WithCapacity[string, struct{}](512),
+		)
+		go handler.states.Start()
+	}
 	return handler
+}
+
+func (h *Handler) Close() {
+	if h.states != nil {
+		h.states.Stop()
+	}
 }
 
 func (h *Handler) ServeRoutes() chi.Router {
 	router := chi.NewRouter()
-	router.Use(h.cors, ratelimit.ClientIP)
+	router.Use(h.cors, ratelimit.ClientIP(h.config.TrustedProxies))
 
 	router.Get("/v1/docs", docs)
 	router.Get("/openapi.yaml", openapi)
@@ -189,7 +202,7 @@ func (h *Handler) spotifyTopItems(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) spotifyLogin(w http.ResponseWriter, r *http.Request) {
-	if !h.spotify.AuthorizationConfigured() {
+	if h.states == nil {
 		writeError(w, http.StatusServiceUnavailable, "Spotify authorization is not configured")
 		return
 	}
@@ -198,16 +211,22 @@ func (h *Handler) spotifyLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to create OAuth state")
 		return
 	}
-	h.states.Store(state, time.Now().Add(10*time.Minute))
+	h.states.Set(state, struct{}{}, ttlcache.DefaultTTL)
 
 	http.Redirect(w, r, h.spotify.AuthorizationURL(state), http.StatusFound)
 }
 
+func (h *Handler) consumeSpotifyState(state string) bool {
+	if h.states == nil {
+		return false
+	}
+	_, ok := h.states.GetAndDelete(state)
+	return ok
+}
+
 func (h *Handler) spotifyCallback(w http.ResponseWriter, r *http.Request) {
-	state := r.URL.Query().Get("state")
-	value, ok := h.states.LoadAndDelete(state)
-	expiresAt, validState := value.(time.Time)
-	if !ok || !validState || time.Now().After(expiresAt) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !h.consumeSpotifyState(r.URL.Query().Get("state")) {
 		writeError(w, http.StatusBadRequest, "invalid OAuth state")
 		return
 	}

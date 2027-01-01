@@ -1,46 +1,20 @@
 name: Update Homelab Image Tag
 
 on:
-    workflow_run:
-        workflows:
-            - Build and Push Site Image
-        types:
-            - completed
-        branches:
-            - main
+    workflow_call:
+        inputs:
+            image_tag:
+                required: true
+                type: string
+        secrets:
+            HOMELAB_REPO_TOKEN:
+                required: true
 
 permissions:
     contents: read
 
 jobs:
-    changes:
-        if: github.event.workflow_run.conclusion == 'success'
-        runs-on: ubuntu-latest
-        outputs:
-            changed: ${{ steps.filter.outputs.changed }}
-
-        steps:
-            - name: Check out tested commit
-              uses: actions/checkout@v7
-              with:
-                  ref: ${{ github.event.workflow_run.head_sha }}
-                  fetch-depth: 2
-
-            - name: Check for image changes
-              id: filter
-              env:
-                  COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
-              run: |
-                  if git diff --quiet "${COMMIT_SHA}^" "${COMMIT_SHA}" -- \
-                      Dockerfile Makefile go.mod go.sum cmd/ internal/ web/; then
-                      echo "changed=false" >> "$GITHUB_OUTPUT"
-                  else
-                      echo "changed=true" >> "$GITHUB_OUTPUT"
-                  fi
-
     update:
-        needs: changes
-        if: needs.changes.outputs.changed == 'true'
         runs-on: ubuntu-latest
 
         steps:
@@ -54,10 +28,12 @@ jobs:
 
             - name: Update Site image tag
               env:
-                  IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+                  IMAGE_TAG: ${{ inputs.image_tag }}
               run: |
-                  sed -i "/repository: ghcr.io\/andrearcaina\/andrearcaina.github.io/{n;s/tag:.*/tag: ${IMAGE_TAG}/;}" \
-                      homelab/clusters/homelab/apps/site/helmrelease.yaml
+                  test "$IMAGE_TAG" = "$GITHUB_SHA"
+                  manifest=homelab/clusters/homelab/apps/site/helmrelease.yaml
+                  yq -e '.spec.values.image.repository == "ghcr.io/andrearcaina/andrearcaina.github.io"' "$manifest"
+                  yq -i -I 4 '.spec.values.image.tag = strenv(IMAGE_TAG)' "$manifest"
 
             - name: Create homelab pull request
               uses: peter-evans/create-pull-request@v8
