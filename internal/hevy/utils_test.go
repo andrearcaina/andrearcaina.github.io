@@ -20,7 +20,7 @@ func TestSummarizeFiltersMonthAndFutureWorkouts(t *testing.T) {
 	if got.Workouts != 2 || got.DurationSeconds != 5400 || len(got.WorkoutDays) != 2 || got.WorkoutDays[0] != 25 || got.WorkoutDays[1] != 27 {
 		t.Fatalf("summary = %#v", got)
 	}
-	if got.RecentWorkout == nil || got.RecentWorkout.URL != "https://hevy.com/workout/v1" {
+	if got.RecentWorkout == nil || got.RecentWorkout.URL != "https://hevy.com/workout/valid-2" {
 		t.Fatalf("recent workout = %#v", got.RecentWorkout)
 	}
 	weeks := got.WeeklyActivity
@@ -30,6 +30,19 @@ func TestSummarizeFiltersMonthAndFutureWorkouts(t *testing.T) {
 		weeks[10] != (WorkoutWeek{StartDate: "2026-10-19", Workouts: 1, DurationSeconds: 5400, VolumeLbs: 22.046226218}) ||
 		weeks[11] != (WorkoutWeek{StartDate: "2026-10-26", Workouts: 1}) {
 		t.Fatalf("weekly activity = %#v", weeks)
+	}
+}
+
+func TestSummarizeKeepsLatestWorkoutAcrossYears(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	got := summarize([]workout{
+		{ID: "last-year", StartTime: flexibleTime{Time: now.AddDate(0, 0, -1)}},
+	}, now)
+	if got.Workouts != 0 || len(got.WorkoutDays) != 0 {
+		t.Fatalf("previous year's workout affected current month: %#v", got)
+	}
+	if got.RecentWorkout == nil || got.RecentWorkout.URL != "https://hevy.com/workout/last-year" {
+		t.Fatalf("recent workout = %#v", got.RecentWorkout)
 	}
 }
 

@@ -33,10 +33,15 @@ func summarize(workouts []workout, now time.Time) WorkoutSummary {
 		weekIndexes[date] = i
 	}
 
-	for _, workout := range workouts {
+	var latest *workout
+	for i := range workouts {
+		workout := &workouts[i]
 		start := workout.StartTime.In(now.Location())
 		if start.After(now) {
 			continue
+		}
+		if latest == nil || start.After(latest.StartTime.Time) {
+			latest = workout
 		}
 
 		duration := 0
@@ -56,14 +61,14 @@ func summarize(workouts []workout, now time.Time) WorkoutSummary {
 
 		summary.Workouts++
 		days[start.Day()] = struct{}{}
-		if summary.RecentWorkout == nil {
-			summary.RecentWorkout = preview(workout, now.Location())
-		}
 		summary.DurationSeconds += duration
 
 		summary.VolumeLbs += volume
 	}
 
+	if latest != nil {
+		summary.RecentWorkout = preview(*latest, now.Location())
+	}
 	for day := range days {
 		summary.WorkoutDays = append(summary.WorkoutDays, day)
 	}
