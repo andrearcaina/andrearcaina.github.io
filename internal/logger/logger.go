@@ -7,17 +7,20 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
 )
 
 type Logger struct {
-	logger *slog.Logger
+	logger   *slog.Logger
+	requests *slog.Logger
 }
 
 func New() *Logger {
 	return &Logger{
-		logger: slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		logger:   slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		requests: slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 }
 
@@ -33,23 +36,40 @@ func (l *Logger) Error(ctx context.Context, message string, args ...any) {
 	l.logger.ErrorContext(ctx, message, args...)
 }
 
-func (l *Logger) RequestLogger(next http.Handler) http.Handler {
+func (l *Logger) RequestLogger(next http.Handler, isAPIRoute func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if quietPath(r.URL.Path) {
-			next.ServeHTTP(w, r)
+		start := time.Now()
+		wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(wrapped, r)
+		status := wrapped.Status()
+		if status == 0 {
+			status = http.StatusOK
+		}
+
+		level := slog.LevelInfo
+		switch {
+		case status >= 500:
+			level = slog.LevelError
+		case status == http.StatusTooManyRequests:
+			level = slog.LevelWarn
+		case isAPIRoute(r):
+			if status >= 400 {
+				level = slog.LevelWarn
+			} else if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				level = slog.LevelDebug
+			}
+		case status == http.StatusNotFound:
+			return
+		case status >= 200 && status < 400 && (r.URL.Path == "/healthz" || quietPath(r.URL.Path)):
 			return
 		}
 
-		wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		defer func() {
-			l.Info(r.Context(), "HTTP request",
-				"method", r.Method,
-				"path", r.URL.Path,
-				"status", wrapped.Status(),
-			)
-		}()
-
-		next.ServeHTTP(wrapped, r)
+		l.requests.Log(r.Context(), level, "HTTP request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
 	})
 }
 

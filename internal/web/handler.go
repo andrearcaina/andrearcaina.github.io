@@ -25,15 +25,24 @@ func NewHandler(cfg *config.Config) *Handler {
 
 func (h *Handler) ServeRoutes(appLogger *logger.Logger, apiHandler *api.Handler) chi.Router {
 	router := chi.NewRouter()
+	apiRoutes := apiHandler.ServeRoutes()
+	isAPIRoute := func(r *http.Request) bool {
+		path := r.URL.Path
+		if r.URL.RawPath != "" {
+			path = r.URL.RawPath
+		}
+		return h.isAPIHost(r.Host) && apiRoutes.Match(chi.NewRouteContext(), r.Method, path)
+	}
 	router.Use(
+		func(next http.Handler) http.Handler {
+			return appLogger.RequestLogger(next, isAPIRoute)
+		},
 		middleware.Recoverer,
-		appLogger.RequestLogger,
 		headers,
 	)
 
 	router.Get("/healthz", h.health)
 	router.Head("/healthz", h.health)
-	apiRoutes := apiHandler.ServeRoutes()
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.isAPIHost(r.Host) {
 			apiRoutes.ServeHTTP(w, r)
